@@ -136,7 +136,8 @@ const P=[
 {n:'褪色プリント',d:'押し入れのアルバムから出てきた、90年代のL判。',lift:[.13,.1,.11],gain:[.97,.93,.85],gam:.92,con:-.05,sat:.82,st:[.03,-.01,.03],ht:[.03,.02,-.05],g:28,v:25,h:15,leak:true,date:true},
 {n:'銀塩モノクロ',d:'粒の立つ、硬めの白黒。',mono:true,lift:[.035,.035,.035],gain:[.97,.97,.97],gam:1,con:.45,sat:0,st:[0,0,0],ht:[0,0,0],g:60,v:40,h:0,leak:false,date:false},
 {n:'昼の残像',d:'明るく軽い。影が少し緑がかる、夏の昼。',lift:[.07,.09,.08],gain:[1,1,.96],gam:.85,con:.1,sat:.95,st:[-.02,.035,.01],ht:[.02,.02,-.015],g:20,v:15,h:25,leak:false,date:false},
-{n:'夜光',d:'街灯や看板の光が赤くにじむ夜。',lift:[.02,.04,.065],gain:[1,.92,.85],gam:1.05,con:.4,sat:1.05,st:[-.04,.02,.07],ht:[.06,.02,-.04],g:45,v:50,h:75,leak:false,date:false}
+{n:'夜光',d:'街灯や看板の光が赤くにじむ夜。',lift:[.02,.04,.065],gain:[1,.92,.85],gam:1.05,con:.4,sat:1.05,st:[-.04,.02,.07],ht:[.06,.02,-.04],g:45,v:50,h:75,leak:false,date:false},
+{n:'坂の町',d:'黄みのある午後の光。彩度は控えめで、緑はくすみ、空はクリーム色に。',lift:[.045,.035,.015],gain:[.97,.92,.78],gam:1.02,con:.38,sat:.7,st:[.015,.01,-.03],ht:[.03,.015,-.04],g:22,v:25,h:10,leak:false,date:false}
 ];
 const $=id=>document.getElementById(id);
 
@@ -230,7 +231,8 @@ const LENS=[
 {n:'渦',fl:58,f0:2.0,b:.04,sw:.6,cat:.6,soft:15,ca:.25,vig:.3,fr:.14,d:'周りのボケがぐるぐる渦を巻く、古い標準レンズ風。'},
 {n:'肖像',fl:85,f0:1.5,b:.06,sw:0,cat:.25,soft:25,ca:.2,vig:.2,fr:.1,d:'ひとつだけを浮かび上がらせる中望遠。ボケはとろける。'},
 {n:'街角',fl:35,f0:1.4,b:.028,sw:.12,cat:.35,soft:20,ca:.35,vig:.45,fr:.18,d:'スナップ向けの広め。ボケは控えめで、四隅が落ちる。'},
-{n:'鉛筆',fl:28,f0:2.8,b:.012,sw:0,cat:.2,soft:5,ca:.15,vig:.5,fr:.26,d:'ほとんど全部にピントが合う、小さな広角。'}
+{n:'鉛筆',fl:28,f0:2.8,b:.012,sw:0,cat:.2,soft:5,ca:.15,vig:.5,fr:.26,d:'ほとんど全部にピントが合う、小さな広角。'},
+{n:'散歩',fl:40,f0:5.6,b:.005,sw:0,cat:0,soft:4,ca:.1,vig:.2,fr:.4,c:-1,d:'手前から奥までくっきり。午後の街歩き向けで、色は「坂の町」になります。'}
 ];
 const STOPS=[1,1.4,2,2.8,4,5.6,8,11];
 let S={l:0,c:1,F:1,str:100,grain:35,vig:35,soft:45,exp:0,warm:0,date:false,frame:false,grid:false,fx:.5,fy:.5,left:36};
@@ -411,7 +413,7 @@ function syncUI(){
   const z=new Date();$('stamp').textContent=`'${String(z.getFullYear()).slice(2)} ${z.getMonth()+1} ${z.getDate()}`;
   showCount();upLut();overlay();ask();keep();
 }
-function pickLens(i){const ln=LENS[i];S.l=i;S.F=ln.f0;S.soft=ln.soft;syncUI();toast(ln.d)}
+function pickLens(i){const ln=LENS[i];S.l=i;S.F=ln.f0;S.soft=ln.soft;if(ln.c!=null)pickColor(ln.c<0?C.length+ln.c:ln.c);else syncUI();toast(ln.d)}
 function pickColor(i){const p=C[i];Object.assign(S,{c:i,grain:p.g,vig:p.v,str:100});syncUI()}
 
 $('lenses').innerHTML=LENS.map((l,i)=>`<button type="button" data-i="${i}"><span>${l.n}</span><small>${l.fl}mm F${l.f0}</small></button>`).join('');
