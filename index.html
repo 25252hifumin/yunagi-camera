@@ -52,6 +52,15 @@ button:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offs
 .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:8px 22px 12px}
 #last{width:54px;height:54px;border-radius:10px;padding:0;overflow:hidden;background:#000;justify-self:start}
 #last img{width:100%;height:100%;object-fit:cover;display:block}
+#last{position:relative;overflow:visible}#last img{border-radius:10px}
+#badge{position:absolute;right:-8px;top:-8px;min-width:24px;height:24px;border-radius:12px;background:var(--red);color:#fff;font:700 13px/24px system-ui;padding:0 6px;display:none}
+.rhead{display:flex;justify-content:space-between;align-items:center;width:min(640px,100%)}
+.rhead b{font-size:18px}
+.roll{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;width:min(640px,100%);overflow:auto;flex:1;align-content:start}
+.roll button{padding:0;border-radius:6px;aspect-ratio:1;overflow:hidden;position:relative;background:#000;min-height:0}
+.roll img{width:100%;height:100%;object-fit:cover;display:block}
+.roll .ok{position:absolute;left:4px;bottom:4px;background:#000b;color:#fff;font-size:12px;padding:1px 6px;border-radius:8px}
+.roll .new{outline:2px solid var(--red);outline-offset:-2px}
 #shutter{width:76px;height:76px;border-radius:50%;background:var(--ink);border:5px solid var(--bg);box-shadow:0 0 0 3px var(--ink);padding:0}
 #shutter:active{transform:scale(.93)}
 #shutter:disabled{opacity:.4}
@@ -97,7 +106,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <div class="dial" id="dial" role="group" aria-label="絞り"></div>
 <div class="lenses" id="lenses" role="group" aria-label="レンズ"></div>
 <div class="bar">
-<button type="button" id="last" aria-label="最後に撮った写真"></button>
+<button type="button" id="last" aria-label="撮った写真"><span id="badge"></span></button>
 <button type="button" id="shutter" aria-label="シャッター" disabled></button>
 <div class="right">
 <label class="btn" aria-label="写真から">写真<input id="file" type="file" accept="image/*"></label>
@@ -107,10 +116,12 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </div>
 
 <div class="sheet" id="rev" role="dialog" aria-label="撮った写真">
-<img id="out" alt="撮った写真">
-<div class="row"><button type="button" class="main" id="share">写真に保存</button><button type="button" id="close">閉じる</button></div>
-<p>うまく保存できないときは、写真を長押しして「"写真"に保存」を選んでください。</p>
+<div class="rhead"><b id="r-title">撮った写真</b><button type="button" id="close">閉じる</button></div>
+<div class="roll" id="roll"></div>
+<div class="row"><button type="button" class="main" id="share">未保存をまとめて保存</button><button type="button" id="clean">保存済みを片付ける</button></div>
+<p>保存した写真も、片付けるまではここに残ります。うまく保存できないときは、写真をタップして長押しで保存できます。</p>
 </div>
+<div class="sheet" id="one" role="dialog" aria-label="写真"><img id="out" alt="撮った写真"><div class="row"><button type="button" id="del">この写真を消す</button><button type="button" class="main" id="one-ok">戻る</button></div><p>長押しで「"写真"に保存」もできます。</p></div>
 
 <div class="sheet" id="adj" role="dialog" aria-label="調整">
 <div class="panel">
@@ -355,8 +366,8 @@ async function capture(){
     lastBlob=await new Promise(r=>out.toBlob(r,'image/jpeg',.92));
     const z=n=>String(n).padStart(2,'0');
     lastName=`yunagi_${shot.getFullYear()}${z(shot.getMonth()+1)}${z(shot.getDate())}_${z(shot.getHours())}${z(shot.getMinutes())}${z(shot.getSeconds())}.jpg`;
-    const u=URL.createObjectURL(lastBlob);$('last').innerHTML='';const im=new Image();im.src=u;im.alt='';$('last').appendChild(im);$('out').src=u;
-    if(mode==='still')$('rev').classList.add('on');
+    await addRoll(lastBlob,lastName);
+    if(mode==='still')toast('撮った写真に入れました。左下からまとめて保存できます');
     S.left--;if(S.left<=0){S.left=36;toast('新しいフィルムを入れました')}keep();showCount();
   }catch(e){toast('現像に失敗しました。もう一度お試しください')}
   busy=false;$('shutter').disabled=false;
@@ -373,12 +384,36 @@ function finish(c){
   fx.fillText(`${ln.fl}mm F${S.F}  ${shot.getFullYear()}.${shot.getMonth()+1}.${shot.getDate()}`,pad,h+pad+bot/2);
   return f;
 }
+// ---- roll: photos kept on this device until tidied
+let dbp=null,ROLL=[],cur=null;const BADGE=$('badge');
+const idb=()=>dbp||(dbp=new Promise((ok,ng)=>{const r=indexedDB.open('yunagi',1);r.onupgradeneeded=()=>r.result.createObjectStore('roll',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)}));
+const tx=async(mode,fn)=>{const d=await idb();return new Promise((ok,ng)=>{const t=d.transaction('roll',mode),s=t.objectStore('roll');const r=fn(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ng(t.error)})};
+async function loadRoll(){try{ROLL=(await tx('readonly',s=>s.getAll()))||[]}catch(e){ROLL=ROLL||[]}ROLL.sort((a,b)=>b.id-a.id);drawRoll()}
+async function addRoll(blob,name){const r={id:Date.now(),blob,name,saved:false};ROLL.unshift(r);try{await tx('readwrite',s=>s.put(r))}catch(e){toast('この端末には写真をためておけません。早めに保存してください')}drawRoll()}
+const urls=new Map();const url=r=>{if(!urls.has(r.id))urls.set(r.id,URL.createObjectURL(r.blob));return urls.get(r.id)};
+function drawRoll(){
+  const un=ROLL.filter(r=>!r.saved).length,sv=ROLL.length-un;
+  BADGE.textContent=un;BADGE.style.display=un?'block':'none';
+  $('last').innerHTML='';if(ROLL[0]){const im=new Image();im.src=url(ROLL[0]);im.alt='';$('last').appendChild(im)}$('last').appendChild(BADGE);
+  $('r-title').textContent=`未保存 ${un}枚${sv?` ／ 保存済み ${sv}枚`:''}`;
+  $('share').textContent=un?`未保存をまとめて保存（${un}枚）`:'未保存はありません';$('share').disabled=!un;
+  $('clean').style.display=sv?'':'none';$('clean').textContent=`保存済みを片付ける（${sv}枚）`;
+  $('roll').innerHTML='';
+  for(const r of ROLL){const b=document.createElement('button');b.type='button';b.className=r.saved?'':'new';const im=new Image();im.src=url(r);im.alt='';b.appendChild(im);
+    if(r.saved){const s=document.createElement('span');s.className='ok';s.textContent='保存済み';b.appendChild(s)}
+    b.addEventListener('click',()=>{cur=r;$('out').src=url(r);$('one').classList.add('on')});$('roll').appendChild(b)}
+}
+async function mark(list){for(const r of list){r.saved=true;try{await tx('readwrite',s=>s.put(r))}catch(e){}}drawRoll()}
 async function share(){
-  if(!lastBlob)return;
-  const f=new File([lastBlob],lastName,{type:'image/jpeg'});
-  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
-  if(dl){try{await dl.save({filename:lastName,data:lastBlob});toast('保存しました');return}catch(e){if(e&&e.code==='declined')return}}
-  toast('写真を長押しして保存してください');
+  const list=ROLL.filter(r=>!r.saved).slice(0,20);if(!list.length)return;
+  const files=list.map(r=>new File([r.blob],r.name,{type:'image/jpeg'}));
+  if(navigator.canShare&&navigator.canShare({files})){
+    try{await navigator.share({files});await mark(list);toast(ROLL.some(r=>!r.saved)?'続きはもう一度押してください（20枚ずつ）':'保存済みにしました');}
+    catch(e){if(e.name!=='AbortError')toast('保存できませんでした。写真をタップして長押しで保存できます')}
+    return;
+  }
+  if(dl){let n=0;for(const r of list){try{await dl.save({filename:r.name,data:r.blob});await mark([r]);n++}catch(e){if(e&&e.code==='declined')break}}if(n)toast(`${n}枚保存しました`);return}
+  toast('写真をタップして、長押しで保存してください');
 }
 
 // ---- overlay: focus marker, focus zone, grid
@@ -429,7 +464,11 @@ $('reset').addEventListener('click',()=>{S.exp=0;S.warm=0;S.soft=LENS[S.l].soft;
 $('go').addEventListener('click',startCam);
 $('shutter').addEventListener('click',capture);
 $('flip').addEventListener('click',()=>{if(mode==='still'){startCam();return}facing=facing==='user'?'environment':'user';if(stream)startCam()});
-$('last').addEventListener('click',()=>{if(lastBlob)$('rev').classList.add('on')});
+$('last').addEventListener('click',()=>{if(ROLL.length)$('rev').classList.add('on');else toast('まだ撮った写真はありません')});
+$('one-ok').addEventListener('click',()=>$('one').classList.remove('on'));
+$('del').addEventListener('click',async()=>{if(!cur)return;if($('del').dataset.arm!=='1'){$('del').dataset.arm='1';$('del').textContent='もう一度押すと消えます';return}
+  $('del').dataset.arm='';$('del').textContent='この写真を消す';ROLL=ROLL.filter(r=>r!==cur);try{await tx('readwrite',s=>s.delete(cur.id))}catch(e){}$('one').classList.remove('on');drawRoll()});
+$('clean').addEventListener('click',async()=>{const sv=ROLL.filter(r=>r.saved);ROLL=ROLL.filter(r=>!r.saved);for(const r of sv){try{await tx('readwrite',s=>s.delete(r.id))}catch(e){}}drawRoll();toast(`${sv.length}枚片付けました`)});
 $('close').addEventListener('click',()=>$('rev').classList.remove('on'));
 $('share').addEventListener('click',share);
 $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{await loadStill(f)}catch(err){toast('この写真は読み込めませんでした')}e.target.value=''});
@@ -444,7 +483,7 @@ addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target===doc
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode==='live'&&stream&&!stream.active)startCam()});
 
 try{initGL();loop()}catch(e){$('err').textContent='この端末ではレンズの計算ができませんでした。'}
-syncUI();
+syncUI();loadRoll();
 window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
 }
 </script>
