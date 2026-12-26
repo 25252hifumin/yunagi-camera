@@ -238,12 +238,12 @@ function develop(base,p,o,full){
 const NAT={n:'素のまま',d:'',lift:[0,0,0],gain:[1,1,1],gam:1,con:0,sat:1,st:[0,0,0],ht:[0,0,0],g:15,v:0,h:0};
 const C=[NAT,...P];
 const LENS=[
-{n:'夜霧',fl:50,f0:1.0,b:.05,sw:0,cat:.45,soft:45,ca:.5,vig:.3,fr:.12,d:'開放F1.0。ピントの外は大きな玉ボケ、光がふわっとにじむ。'},
-{n:'渦',fl:58,f0:2.0,b:.04,sw:.6,cat:.6,soft:15,ca:.25,vig:.3,fr:.14,d:'周りのボケがぐるぐる渦を巻く、古い標準レンズ風。'},
-{n:'肖像',fl:85,f0:1.5,b:.06,sw:0,cat:.25,soft:25,ca:.2,vig:.2,fr:.1,d:'ひとつだけを浮かび上がらせる中望遠。ボケはとろける。'},
-{n:'街角',fl:35,f0:1.4,b:.028,sw:.12,cat:.35,soft:20,ca:.35,vig:.45,fr:.18,d:'スナップ向けの広め。ボケは控えめで、四隅が落ちる。'},
-{n:'鉛筆',fl:28,f0:2.8,b:.012,sw:0,cat:.2,soft:5,ca:.15,vig:.5,fr:.26,d:'ほとんど全部にピントが合う、小さな広角。'},
-{n:'散歩',fl:40,f0:5.6,b:.005,sw:0,cat:0,soft:4,ca:.1,vig:.2,fr:.4,c:-1,d:'手前から奥までくっきり。午後の街歩き向けで、色は「坂の町」になります。'}
+{n:'夜の光',s:'大きな玉ボケ',fl:50,f0:1.0,b:.05,sw:0,cat:.45,soft:45,ca:.5,vig:.3,fr:.12,d:'開放F1.0。ピントの外は大きな玉ボケ、光がふわっとにじむ。'},
+{n:'ぐるぐる',s:'渦巻くボケ',fl:58,f0:2.0,b:.04,sw:.6,cat:.6,soft:15,ca:.25,vig:.3,fr:.14,d:'周りのボケがぐるぐる渦を巻く、古い標準レンズ風。'},
+{n:'人物',s:'主役が浮く',fl:85,f0:1.5,b:.06,sw:0,cat:.25,soft:25,ca:.2,vig:.2,fr:.1,d:'ひとつだけを浮かび上がらせる中望遠。ボケはとろける。'},
+{n:'スナップ',s:'ほどよいボケ',fl:35,f0:1.4,b:.028,sw:.12,cat:.35,soft:20,ca:.35,vig:.45,fr:.18,d:'スナップ向けの広め。ボケは控えめで、四隅が落ちる。'},
+{n:'広角',s:'ほぼくっきり',fl:28,f0:2.8,b:.012,sw:0,cat:.2,soft:5,ca:.15,vig:.5,fr:.26,d:'ほとんど全部にピントが合う、小さな広角。'},
+{n:'街歩き',s:'全部くっきり',fl:40,f0:5.6,b:.005,sw:0,cat:0,soft:4,ca:.1,vig:.2,fr:.4,c:-1,d:'手前から奥までくっきり。午後の街歩き向けで、色は「坂の町」になります。'}
 ];
 const STOPS=[1,1.4,2,2.8,4,5.6,8,11];
 let S={l:0,c:1,F:1,str:100,grain:35,vig:35,soft:45,exp:0,warm:0,date:false,frame:false,grid:false,fx:.5,fy:.5,left:36};
@@ -335,10 +335,10 @@ async function startCam(){
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:2560},height:{ideal:1920}}});
-    video.srcObject=stream;await video.play();mode='live';
+    video.srcObject=stream;await video.play();mode='live';S.cam=true;keep();
     $('start').style.display='none';$('shutter').disabled=false;overlay();
   }catch(e){
-    $('err').textContent='ここではカメラを起動できませんでした。「写真から」なら、撮った写真に後からピントを決めて現像できます。';
+    S.cam=false;keep();$('err').textContent='ここではカメラを起動できませんでした。「写真から」なら、撮った写真に後からピントを決めて現像できます。';
   }
 }
 async function loadStill(f){
@@ -436,13 +436,13 @@ const showCount=()=>{$('count').textContent=`${S.left}`};
 const evs=()=>{const v=S.exp/50;return(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(1)};
 function syncUI(){
   const ln=LENS[S.l];
-  $('lname').textContent=ln.n;$('i-lens').textContent=`${ln.fl}/${ln.f0} ${C[S.c].n}`;$('i-ev').textContent=evs()+' EV';
+  $('lname').textContent=ln.n;$('i-lens').textContent=`${ln.fl}mm F${ln.f0} ${C[S.c].n}`;$('i-ev').textContent=evs()+' EV';
   $('h-f').textContent='F'+S.F;$('h-ev').textContent=evs();
   for(const k of['grain','vig','soft','exp','warm','str']){$(k).value=S[k];$('o-'+k).textContent=(k==='exp'||k==='warm')&&S[k]>0?'+'+S[k]:S[k]}
   for(const k of['date','frame','grid'])$('t-'+k).setAttribute('aria-pressed',S[k]);
   [...$('lenses').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===S.l));
   [...$('colors').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===S.c));
-  $('dial').innerHTML=STOPS.filter(f=>f>=ln.f0).map(f=>`<button type="button" data-f="${f}" aria-pressed="${f===S.F}">F${f}</button>`).join('');
+  $('dial').innerHTML=[ln.f0,...STOPS.filter(f=>f>ln.f0)].map(f=>`<button type="button" data-f="${f}" aria-pressed="${f===S.F}">F${f}</button>`).join('');
   if(ln.f0<1.4&&!STOPS.includes(ln.f0)){}
   $('stamp').style.display=S.date?'block':'none';
   const z=new Date();$('stamp').textContent=`'${String(z.getFullYear()).slice(2)} ${z.getMonth()+1} ${z.getDate()}`;
@@ -451,7 +451,7 @@ function syncUI(){
 function pickLens(i){const ln=LENS[i];S.l=i;S.F=ln.f0;S.soft=ln.soft;if(ln.c!=null)pickColor(ln.c<0?C.length+ln.c:ln.c);else syncUI();toast(ln.d)}
 function pickColor(i){const p=C[i];Object.assign(S,{c:i,grain:p.g,vig:p.v,str:100});syncUI()}
 
-$('lenses').innerHTML=LENS.map((l,i)=>`<button type="button" data-i="${i}"><span>${l.n}</span><small>${l.fl}mm F${l.f0}</small></button>`).join('');
+$('lenses').innerHTML=LENS.map((l,i)=>`<button type="button" data-i="${i}"><span>${l.n}</span><small>${l.s}</small></button>`).join('');
 $('colors').innerHTML=C.map((c,i)=>`<button type="button" data-i="${i}">${c.n}</button>`).join('');
 $('lenses').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pickLens(+b.dataset.i)});
 $('colors').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pickColor(+b.dataset.i)});
@@ -483,7 +483,7 @@ addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target===doc
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode==='live'&&stream&&!stream.active)startCam()});
 
 try{initGL();loop()}catch(e){$('err').textContent='この端末ではレンズの計算ができませんでした。'}
-syncUI();loadRoll();
+syncUI();loadRoll();if(S.cam)startCam();
 window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
 }
 </script>
