@@ -27,6 +27,9 @@ button:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offs
 .vf{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000;touch-action:none}
 #gl{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#zb{position:absolute;left:50%;transform:translateX(-50%);bottom:56px;display:flex;gap:6px;background:#0008;border-radius:99px;padding:4px}
+#zb button{min-width:44px;min-height:44px;padding:0;border-radius:50%;background:transparent;border:0;font:15px 'Share Tech Mono',monospace;color:var(--ink)}
+#zb button[aria-pressed=true]{background:#0009;color:var(--acc);font-weight:700}
 #hud{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;display:flex;gap:14px;align-items:center;background:#000a;border-radius:99px;padding:4px 14px;font-size:17px;pointer-events:none}
 #hud .f{color:var(--red)}#hud i{width:7px;height:7px;border-radius:50%;background:var(--red)}
 #stamp{position:absolute;font:clamp(16px,4.5vw,22px) "Share Tech Mono",monospace;color:#ffa24a;text-shadow:0 0 8px #ff5a1a;pointer-events:none;display:none}
@@ -92,7 +95,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <canvas id="gl" aria-label="ファインダー。タップでピント、上下にドラッグで露出"></canvas>
 <svg id="ov" aria-hidden="true"></svg>
 <span id="stamp"></span>
-<div id="hud" class="mono"><span class="f" id="h-f">F1.0</span><i></i><span id="h-ev">±0.0</span></div>
+<div id="zb" role="group" aria-label="ズーム"></div>
+<div id="hud" class="mono"><span id="h-z">1×</span><span class="f" id="h-f">F1.0</span><i></i><span id="h-ev">±0.0</span></div>
 <div id="flash"></div>
 <div id="start">
 <svg viewBox="0 0 150 150"><defs><radialGradient id="gg" cx=".4" cy=".35"><stop offset="0" stop-color="#6a8bd6"/><stop offset=".45" stop-color="#2a1a40"/><stop offset="1" stop-color="#07060a"/></radialGradient></defs><circle cx="75" cy="75" r="72" fill="#2a2520"/><circle cx="75" cy="75" r="64" fill="#15110e" stroke="#4a4038" stroke-width="2"/><circle cx="75" cy="75" r="46" fill="url(#gg)"/><circle cx="60" cy="58" r="12" fill="#fff" opacity=".18"/><circle cx="92" cy="96" r="5" fill="#ffb54a" opacity=".5"/><text x="75" y="22" fill="#a89c92" font-size="9" text-anchor="middle" font-family="monospace">50mm 1:1.0</text></svg>
@@ -257,9 +261,9 @@ const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTi
 const gc=$('gl'),gl=gc.getContext('webgl',{preserveDrawingBuffer:true,antialias:false});
 const VS='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0,1);}';
 const FS=`precision highp float;varying vec2 v;
-uniform sampler2D T,L;uniform vec2 res,foc;uniform float mir,fr,maxr,sw,cat,soft,ca,vig,grain,sat,mono,str,time;uniform vec3 st,ht;
+uniform sampler2D T,L;uniform vec2 res,foc;uniform float mir,fr,maxr,sw,cat,soft,ca,vig,grain,sat,mono,str,time,zm;uniform vec3 st,ht;
 const vec3 W=vec3(.299,.587,.114);
-vec3 sm(vec2 u){u=clamp(u,0.,1.);return texture2D(T,vec2(mir>.5?1.-u.x:u.x,u.y)).rgb;}
+vec3 sm(vec2 u){u=clamp(u,0.,1.);u=.5+(u-.5)/zm;return texture2D(T,vec2(mir>.5?1.-u.x:u.x,u.y)).rgb;}
 float hs(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
 void main(){
  float asp=res.x/res.y;
@@ -299,7 +303,7 @@ function initGL(){
   const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   const a=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
-  for(const k of['T','L','res','foc','mir','fr','maxr','sw','cat','soft','ca','vig','grain','sat','mono','str','time','st','ht'])U[k]=gl.getUniformLocation(pr,k);
+  for(const k of['T','L','res','foc','mir','fr','maxr','sw','cat','soft','ca','vig','grain','sat','mono','str','time','st','ht','zm'])U[k]=gl.getUniformLocation(pr,k);
   const mk=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const [p,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,p,v);return t};
   texV=mk();texL=mk();gl.uniform1i(U.T,0);gl.uniform1i(U.L,1);
 }
@@ -317,7 +321,7 @@ function draw(w,h,t){
   gl.uniform1f(U.fr,ln.fr*Math.pow(S.F/ln.f0,.7));gl.uniform1f(U.maxr,ln.b*Math.max(w,h)*k);
   gl.uniform1f(U.sw,ln.sw*Math.min(1,k*1.5));gl.uniform1f(U.cat,ln.cat*Math.min(1,k*1.5));gl.uniform1f(U.soft,S.soft/100*k*Math.max(w,h)/1280);gl.uniform1f(U.ca,ln.ca);
   gl.uniform1f(U.vig,Math.min(1,S.vig/100+ln.vig*.5));gl.uniform1f(U.grain,S.grain/100);gl.uniform1f(U.str,S.str/100);
-  gl.uniform1f(U.sat,p.sat);gl.uniform1f(U.mono,p.mono?1:0);gl.uniform3fv(U.st,p.st);gl.uniform3fv(U.ht,p.ht);gl.uniform1f(U.time,t);
+  gl.uniform1f(U.sat,p.sat);gl.uniform1f(U.mono,p.mono?1:0);gl.uniform3fv(U.st,p.st);gl.uniform3fv(U.ht,p.ht);gl.uniform1f(U.time,t);gl.uniform1f(U.zm,digi());
   gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
 }
 let t0=0,dirty=true;
@@ -335,7 +339,7 @@ async function startCam(){
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:2560},height:{ideal:1920}}});
-    video.srcObject=stream;await video.play();mode='live';S.cam=true;keep();
+    video.srcObject=stream;await video.play();mode='live';S.cam=true;keep();setupZoom();
     $('start').style.display='none';$('shutter').disabled=false;overlay();
   }catch(e){
     S.cam=false;keep();$('err').textContent='ここではカメラを起動できませんでした。「写真から」なら、撮った写真に後からピントを決めて現像できます。';
@@ -474,16 +478,36 @@ $('share').addEventListener('click',share);
 $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{await loadStill(f)}catch(err){toast('この写真は読み込めませんでした')}e.target.value=''});
 
 // tap = focus, vertical drag = exposure
+// ---- zoom: camera's own zoom when it has one, otherwise crop on the GPU
+let hw=null,zq=0;const ZB=[1,2,3,5];
+if(!S.zm)S.zm=1;
+function setupZoom(){hw=null;try{const tr=stream.getVideoTracks()[0],cp=tr.getCapabilities&&tr.getCapabilities();if(cp&&cp.zoom&&cp.zoom.max>1)hw={tr,min:Math.max(1,cp.zoom.min||1),max:cp.zoom.max}}catch(e){}applyZoom()}
+function hwz(){return hw&&mode==='live'?Math.max(hw.min,Math.min(S.zm,hw.max)):1}
+function digi(){return S.zm/hwz()}
+function applyZoom(){
+  S.zm=Math.max(1,Math.min(8,S.zm));
+  if(hw&&mode==='live'&&!zq){zq=requestAnimationFrame(()=>{zq=0;hw.tr.applyConstraints({advanced:[{zoom:hwz()}]}).catch(()=>{})})}
+  $('h-z').textContent=(S.zm<10?S.zm.toFixed(1):Math.round(S.zm))+'×';
+  [...$('zb').children].forEach(b=>b.setAttribute('aria-pressed',Math.abs(+b.dataset.z-S.zm)<.05));
+  ask();keep();
+}
+$('zb').innerHTML=ZB.map(z=>`<button type="button" data-z="${z}">${z}×</button>`).join('');
+$('zb').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.zm=+b.dataset.z;applyZoom()}});
+$('zb').addEventListener('pointerdown',e=>e.stopPropagation());
+const pts=new Map();let pinch=null;
 const vf=$('vf');let pd=null;
-vf.addEventListener('pointerdown',e=>{if(e.target.closest('#start'))return;pd={x:e.clientX,y:e.clientY,ex:S.exp,moved:false}});
-vf.addEventListener('pointermove',e=>{if(!pd)return;const dy=e.clientY-pd.y;if(Math.abs(dy)>10||pd.moved){pd.moved=true;S.exp=Math.max(-50,Math.min(50,Math.round(pd.ex-dy/4)));syncUI()}});
-vf.addEventListener('pointerup',e=>{if(!pd)return;if(!pd.moved){const r=gc.getBoundingClientRect();const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(x>=0&&x<=1&&y>=0&&y<=1){S.fx=x;S.fy=y;syncUI()}}pd=null});
-vf.addEventListener('pointercancel',()=>{pd=null});
+vf.addEventListener('pointerdown',e=>{if(e.target.closest('#start'))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:S.zm};pd=null;return}pd={x:e.clientX,y:e.clientY,ex:S.exp,moved:false}});
+vf.addEventListener('pointermove',e=>{if(pts.has(e.pointerId))pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&pts.size>=2){const [a,b]=[...pts.values()];S.zm=pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d;applyZoom();return}
+  if(!pd)return;const dy=e.clientY-pd.y;if(Math.abs(dy)>10||pd.moved){pd.moved=true;S.exp=Math.max(-50,Math.min(50,Math.round(pd.ex-dy/4)));syncUI()}});
+vf.addEventListener('pointerup',e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(!pd)return;if(!pd.moved){const r=gc.getBoundingClientRect();const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(x>=0&&x<=1&&y>=0&&y<=1){S.fx=x;S.fy=y;syncUI()}}pd=null});
+vf.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);pinch=null;pd=null});
 addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target===document.body){e.preventDefault();capture()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode==='live'&&stream&&!stream.active)startCam()});
 
 try{initGL();loop()}catch(e){$('err').textContent='この端末ではレンズの計算ができませんでした。'}
-syncUI();loadRoll();if(S.cam)startCam();
+syncUI();applyZoom();loadRoll();if(S.cam)startCam();
 window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
 }
 </script>
