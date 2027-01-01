@@ -63,6 +63,10 @@ button:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offs
 .roll button{padding:0;border-radius:6px;aspect-ratio:1;overflow:hidden;position:relative;background:#000;min-height:0}
 .roll img{width:100%;height:100%;object-fit:cover;display:block}
 .roll .ok{position:absolute;left:4px;bottom:4px;background:#000b;color:#fff;font-size:12px;padding:1px 6px;border-radius:8px}
+.roll button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:-3px}.roll button[aria-pressed=true] img{opacity:.5}
+.roll .ck{position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:#0008;color:#2a1700;font:700 15px/20px system-ui}.roll button[aria-pressed=true] .ck{background:var(--acc);border-color:var(--acc)}
+.sheet .danger{background:var(--red);border-color:var(--red);color:#1a0500;font-weight:700}.sheet button:disabled{opacity:.45}#picks p{width:100%}
+#toast button{min-height:44px;margin-left:10px;background:var(--bg);color:var(--ink)}
 .roll .new{outline:2px solid var(--red);outline-offset:-2px}
 #shutter{width:76px;height:76px;border-radius:50%;background:var(--ink);border:5px solid var(--bg);box-shadow:0 0 0 3px var(--ink);padding:0}
 #shutter:active{transform:scale(.93)}
@@ -122,8 +126,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <div class="sheet" id="rev" role="dialog" aria-label="撮った写真">
 <div class="rhead"><b id="r-title">撮った写真</b><button type="button" id="close">閉じる</button></div>
 <div class="roll" id="roll"></div>
-<div class="row"><button type="button" class="main" id="share">未保存をまとめて保存</button><button type="button" id="clean">保存済みを片付ける</button></div>
-<p>保存した写真も、片付けるまではここに残ります。うまく保存できないときは、写真をタップして長押しで保存できます。</p>
+<div class="row"><button type="button" class="main" id="share">未保存をまとめて保存</button><button type="button" id="clean">保存済みを片付ける</button><button type="button" id="pick">まとめて削除</button></div>
+<div class="row" id="picks" hidden><button type="button" id="p-all">全部選ぶ</button><button type="button" id="p-no">やめる</button><button type="button" class="danger" id="p-del" disabled>削除</button><p id="p-say"></p></div>
+<p id="r-note">保存した写真も、片付けるまではここに残ります。うまく保存できないときは、写真をタップして長押しで保存できます。</p>
 </div>
 <div class="sheet" id="one" role="dialog" aria-label="写真"><img id="out" alt="撮った写真"><div class="row"><button type="button" id="del">この写真を消す</button><button type="button" class="main" id="one-ok">戻る</button></div><p>長押しで「"写真"に保存」もできます。</p></div>
 
@@ -255,7 +260,7 @@ try{Object.assign(S,JSON.parse(localStorage.getItem('yunagi2')||'{}'))}catch(e){
 const keep=()=>{try{localStorage.setItem('yunagi2',JSON.stringify(S))}catch(e){}};
 let shot=new Date(),stream=null,facing='environment',lastBlob=null,lastName='',busy=false,mode='idle',still=null,dl=null;
 const video=document.createElement('video');video.muted=true;video.playsInline=true;video.setAttribute('playsinline','');
-const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)};
+const toast=(m,act,ms=2600)=>{const t=$('toast');t.textContent=m;if(act){const b=document.createElement('button');b.type='button';b.textContent='元に戻す';b.addEventListener('click',()=>{t.classList.remove('on');act()});t.appendChild(b)}t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),ms)};
 
 // ---- GPU lens
 const gc=$('gl'),gl=gc.getContext('webgl',{preserveDrawingBuffer:true,antialias:false});
@@ -389,7 +394,7 @@ function finish(c){
   return f;
 }
 // ---- roll: photos kept on this device until tidied
-let dbp=null,ROLL=[],cur=null;const BADGE=$('badge');
+let dbp=null,ROLL=[],cur=null,PICK=null,armed=false;const BADGE=$('badge');
 const idb=()=>dbp||(dbp=new Promise((ok,ng)=>{const r=indexedDB.open('yunagi',1);r.onupgradeneeded=()=>r.result.createObjectStore('roll',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)}));
 const tx=async(mode,fn)=>{const d=await idb();return new Promise((ok,ng)=>{const t=d.transaction('roll',mode),s=t.objectStore('roll');const r=fn(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ng(t.error)})};
 async function loadRoll(){try{ROLL=(await tx('readonly',s=>s.getAll()))||[]}catch(e){ROLL=ROLL||[]}ROLL.sort((a,b)=>b.id-a.id);drawRoll()}
@@ -402,10 +407,27 @@ function drawRoll(){
   $('r-title').textContent=`未保存 ${un}枚${sv?` ／ 保存済み ${sv}枚`:''}`;
   $('share').textContent=un?`未保存をまとめて保存（${un}枚）`:'未保存はありません';$('share').disabled=!un;
   $('clean').style.display=sv?'':'none';$('clean').textContent=`保存済みを片付ける（${sv}枚）`;
-  $('roll').innerHTML='';
+  $('pick').style.display=ROLL.length?'':'none';
+  if(PICK){for(const r of PICK)if(!ROLL.includes(r))PICK.delete(r);const k=PICK.size,nu=[...PICK].filter(r=>!r.saved).length;
+    $('r-title').textContent=`消す写真を選ぶ（${k}枚）`;$('p-all').textContent=k&&k===ROLL.length?'選択を外す':'全部選ぶ';$('p-del').disabled=!k;$('p-del').textContent=armed?`本当に${k}枚消す`:k?`${k}枚を削除`:'削除';
+    $('p-say').textContent=nu?`まだ保存していない写真が${nu}枚入っています。`:k?'選んだ写真は、すべて保存済みです。':'消したい写真をタップしてください。'}
+  $('picks').hidden=!PICK;$('picks').style.display=PICK?'':'none';$('share').parentNode.style.display=PICK?'none':'';$('r-note').style.display=PICK?'none':'';
+  const top=$('roll').scrollTop;$('roll').innerHTML='';
   for(const r of ROLL){const b=document.createElement('button');b.type='button';b.className=r.saved?'':'new';const im=new Image();im.src=url(r);im.alt='';b.appendChild(im);
     if(r.saved){const s=document.createElement('span');s.className='ok';s.textContent='保存済み';b.appendChild(s)}
-    b.addEventListener('click',()=>{cur=r;$('out').src=url(r);$('one').classList.add('on')});$('roll').appendChild(b)}
+    if(PICK){b.setAttribute('aria-pressed',PICK.has(r));b.setAttribute('aria-label',r.saved?'保存済みの写真':'未保存の写真');const c=document.createElement('span');c.className='ck';c.textContent=PICK.has(r)?'✓':'';b.appendChild(c)}
+    b.addEventListener('click',()=>{if(PICK){PICK.has(r)?PICK.delete(r):PICK.add(r);armed=false;drawRoll();return}cur=r;$('out').src=url(r);$('one').classList.add('on')});$('roll').appendChild(b)}
+  $('roll').scrollTop=top;
+}
+// まとめて削除：選んだ写真だけを消す。「元に戻す」の間は端末の記録を残し、時間が来たら消す
+let trash=null;
+async function emptyTrash(){const t=trash;if(!t)return;trash=null;clearTimeout(t.h);for(const r of t.list){try{await tx('readwrite',s=>s.delete(r.id))}catch(e){}}}
+function pickOff(){PICK=null;armed=false;drawRoll()}
+async function delPicked(){
+  if(!PICK||!PICK.size)return;if(!armed){armed=true;drawRoll();return}
+  const list=[...PICK];await emptyTrash();ROLL=ROLL.filter(r=>!list.includes(r));pickOff();if(!ROLL.length)$('rev').classList.remove('on');
+  trash={list,h:setTimeout(emptyTrash,8000)};
+  toast(`${list.length}枚消しました`,()=>{if(!trash||trash.list!==list)return;clearTimeout(trash.h);trash=null;ROLL=[...ROLL,...list].sort((a,b)=>b.id-a.id);drawRoll()},8000);
 }
 async function mark(list){for(const r of list){r.saved=true;try{await tx('readwrite',s=>s.put(r))}catch(e){}}drawRoll()}
 async function share(){
@@ -473,7 +495,11 @@ $('one-ok').addEventListener('click',()=>$('one').classList.remove('on'));
 $('del').addEventListener('click',async()=>{if(!cur)return;if($('del').dataset.arm!=='1'){$('del').dataset.arm='1';$('del').textContent='もう一度押すと消えます';return}
   $('del').dataset.arm='';$('del').textContent='この写真を消す';ROLL=ROLL.filter(r=>r!==cur);try{await tx('readwrite',s=>s.delete(cur.id))}catch(e){}$('one').classList.remove('on');drawRoll()});
 $('clean').addEventListener('click',async()=>{const sv=ROLL.filter(r=>r.saved);ROLL=ROLL.filter(r=>!r.saved);for(const r of sv){try{await tx('readwrite',s=>s.delete(r.id))}catch(e){}}drawRoll();toast(`${sv.length}枚片付けました`)});
-$('close').addEventListener('click',()=>$('rev').classList.remove('on'));
+$('close').addEventListener('click',()=>{$('rev').classList.remove('on');pickOff()});
+$('pick').addEventListener('click',()=>{PICK=new Set();armed=false;drawRoll()});
+$('p-no').addEventListener('click',pickOff);
+$('p-all').addEventListener('click',()=>{PICK=PICK.size===ROLL.length?new Set():new Set(ROLL);armed=false;drawRoll()});
+$('p-del').addEventListener('click',delPicked);
 $('share').addEventListener('click',share);
 $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{await loadStill(f)}catch(err){toast('この写真は読み込めませんでした')}e.target.value=''});
 
