@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>夕凪フィルム</title>
+<title>滝本カメラ</title>
 <meta name="claude:search" content="オールドレンズのボケ味をGPUで再現するカメラ。ピントを合わせたい所をタップすると、その周りが玉ボケや渦巻きボケになり、F値ダイヤルでボケの量を変えられる。フィルムの色、粒子、日付の焼き込みも付けられる。iPhoneの写真を選んで後からピントを決めることもできる。">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="夕凪フィルム">
+<meta name="apple-mobile-web-app-title" content="滝本カメラ">
 <meta name="theme-color" content="#0b0908">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -104,7 +104,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <div id="flash"></div>
 <div id="start">
 <svg viewBox="0 0 150 150"><defs><radialGradient id="gg" cx=".4" cy=".35"><stop offset="0" stop-color="#6a8bd6"/><stop offset=".45" stop-color="#2a1a40"/><stop offset="1" stop-color="#07060a"/></radialGradient></defs><circle cx="75" cy="75" r="72" fill="#2a2520"/><circle cx="75" cy="75" r="64" fill="#15110e" stroke="#4a4038" stroke-width="2"/><circle cx="75" cy="75" r="46" fill="url(#gg)"/><circle cx="60" cy="58" r="12" fill="#fff" opacity=".18"/><circle cx="92" cy="96" r="5" fill="#ffb54a" opacity=".5"/><text x="75" y="22" fill="#a89c92" font-size="9" text-anchor="middle" font-family="monospace">50mm 1:1.0</text></svg>
-<h1>夕凪フィルム</h1>
+<h1>滝本カメラ</h1>
 <p>オールドレンズのボケをGPUで計算するカメラです。ピントを合わせたい所をタップすると、その周りがレンズらしくボケます。</p>
 <div class="row"><button type="button" class="go" id="go">カメラを起動</button><label class="btn" for="file">写真から</label></div>
 <p id="err"></p>
@@ -374,7 +374,7 @@ async function capture(){
     const out=finish(c);
     lastBlob=await new Promise(r=>out.toBlob(r,'image/jpeg',.92));
     const z=n=>String(n).padStart(2,'0');
-    lastName=`yunagi_${shot.getFullYear()}${z(shot.getMonth()+1)}${z(shot.getDate())}_${z(shot.getHours())}${z(shot.getMinutes())}${z(shot.getSeconds())}.jpg`;
+    lastName=`takimoto_${shot.getFullYear()}${z(shot.getMonth()+1)}${z(shot.getDate())}_${z(shot.getHours())}${z(shot.getMinutes())}${z(shot.getSeconds())}.jpg`;
     await addRoll(lastBlob,lastName);
     if(mode==='still')toast('撮った写真に入れました。左下からまとめて保存できます');
     S.left--;if(S.left<=0){S.left=36;toast('新しいフィルムを入れました')}keep();showCount();
